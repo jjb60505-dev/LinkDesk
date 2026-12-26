@@ -1,8 +1,27 @@
 # LinkDesk
 
-纯本地、完全开源的 Windows 双机千兆网线直连协同工作台：**双机工作台（亮度/护眼/音量/快捷控屏）+ 扩展副屏（无损文字 `LDD1` / 60fps 流畅视频 `LDJ1` 自适应）+ 纯 Rust 键鼠跨屏与图文剪贴板 + 双端共享文件工作台 + 点哪哪响双机音频与麦克风矩阵 + Windows ICS 一键网络共享 + AI 算力智能调度与 15 项内置 MCP 服务 + 3 秒双机一键热更新**。
+**中文** | [English](README.en.md)
 
-> 所有通信均在局域网 / 网线直连内点对点完成，不经任何云端服务器，采用 **6 位对称配对码 TOFU + TLS 1.3 (`rustls` + `ring`)** 全程加密。
+[![Release](https://img.shields.io/github/v/release/jjb60505-dev/LinkDesk?style=flat-square)](https://github.com/jjb60505-dev/LinkDesk/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/jjb60505-dev/LinkDesk/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/jjb60505-dev/LinkDesk/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?style=flat-square)](./LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square)](#快速开始)
+
+**一根网线，把两台 Windows 电脑合二为一。**
+
+纯本地、开源（GPL-3.0）的 Windows 双机千兆直连协同工作台：**亮度/护眼/音量双机工作台 + 扩展副屏（`LDD1` 无损文字 / `LDJ1` 60fps 视频自适应）+ 纯 Rust 键鼠跨屏与图文剪贴板 + 双端共享文件工作台 + 点哪哪响音频矩阵（Pure WASAPI）+ Windows ICS 一键网络共享 + AI 算力调度 & 15 项内置 MCP 工具**。
+
+> 所有通信均在局域网 / 网线直连内点对点完成，不经过任何云端服务器，采用 **6 位对称配对码 TOFU + TLS 1.3 (`rustls` + `ring`)** 全程加密。
+
+---
+
+## 快速开始
+
+1. **下载安装**：前往 [Releases 最新版本](https://github.com/jjb60505-dev/LinkDesk/releases/latest) 下载 `LinkDesk_0.1.0_x64-setup.exe`（当前用户安装，无需管理员权限）或便携版 `LinkDesk-win64.zip`，并在两台 Windows 电脑上同时启动。
+2. **配对直连**：用千兆网线直连两台电脑（或处于同一局域网），打开「设备」页完成一次 **6 位对称配对码** 确认。
+3. **即刻协同**：在「工作台」同步亮度/护眼/音量，或按需开启键鼠跨屏、扩展副屏、音频矩阵、文件互传、ICS 网络共享与 AI MCP 服务。
+
+> **SmartScreen 提醒**：当前版本尚未购买 Windows 代码签名证书，首次运行 Windows SmartScreen 或杀软可能提示未知发布者。下载后请对照 Release 中的 `SHA256SUMS.txt` 校验文件哈希，或按下方步骤自行从源码构建。
 
 ---
 
@@ -97,15 +116,23 @@ scripts/
 | `45822` | TCP + TLS 1.3 | 大文件流式传输、端口隧道、音频 PCM 流、热更新包与千兆测速通道 |
 | `45830` | TCP (`127.0.0.1`) | 桌面端与后台守护进程的 Bearer Token 认证 IPC、WebSocket 与 `/mcp` |
 
-## 构建与验收命令
+## 从源码构建与验收
+
+> 请勿直接单独运行 `npx tauri build`（Tauri 打包依赖先编译并复制 `apps/desktop/src-tauri/bin/linkdesk-daemon.exe`）。请使用下方脚本一键完成：
 
 ```powershell
-# 一键执行：全部 Rust 单元测试 + Release 双端编译 + 25 阶段双节点 E2E + Zip & NSIS 安装包 + SHA256 清单
-powershell -ExecutionPolicy Bypass -File scripts/build-and-package.ps1
+# 快速构建（跳过 25 阶段 E2E，生成便携包 dist-share/LinkDesk-win64.zip）
+powershell -ExecutionPolicy Bypass -File scripts/build-and-package.ps1 -SkipE2E
 
-# 静态代码检查（0 警告要求）
+# 完整构建 + 生成 NSIS 安装包（跳过 E2E）
+powershell -ExecutionPolicy Bypass -File scripts/build-and-package.ps1 -SkipE2E -WithInstaller
+
+# 完整发布流水线：单元测试 + Release 双端编译 + 25 阶段双节点 E2E + Zip & NSIS + SHA256 清单
+powershell -ExecutionPolicy Bypass -File scripts/build-and-package.ps1 -WithInstaller
+
+# 静态检查（0 警告要求）
 cargo clippy --workspace --all-targets -- -D warnings
-cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+cd apps/desktop && npm run build
 ```
 
 ## 许可协议
