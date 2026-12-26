@@ -6,6 +6,22 @@
 
 ---
 
+## 界面预览
+
+### 双机工作台（亮度 / 护眼色温 / 音量 / 双屏同步）
+![LinkDesk 双机工作台](docs/screenshots/workspace.png)
+
+### 扩展副屏（虚拟扩展屏与空间拓扑）
+![LinkDesk 扩展副屏](docs/screenshots/display.png)
+
+### 双机音频控制矩阵（点哪哪响 · Pure WASAPI）
+![LinkDesk 双机音频控制](docs/screenshots/audio.png)
+
+### AI 算力协同 & Agent MCP 桥接
+![LinkDesk 双机算力协同](docs/screenshots/compute.png)
+
+---
+
 ## 核心能力全景
 
 ### 1. 双机工作台（Workspace Home · 屏幕与快捷中枢）
