@@ -1,0 +1,62 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core-proto",
+    "crates/discovery",
+    "crates/file-engine",
+    "crates/kvm-engine",
+    "crates/display-engine",
+    "crates/audio-engine",
+    "crates/daemon",
+]
+exclude = [
+    "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+anyhow = "1.0"
+arboard = "3.4"
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6.0"
+hex = "0.4"
+if-addrs = "0.13"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+lz4_flex = "0.11"
+rand = "0.8"
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+socket2 = "0.5"
+thiserror = "2.0"
+tokio = { version = "1.43", features = ["full"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tower-http = { version = "0.6", features = ["cors"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.11", features = ["v4", "serde"] }
+windows-sys = { version = "0.59", features = [
+    "Win32_Devices_Display",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+linkdesk-proto = { path = "crates/core-proto" }
+linkdesk-discovery = { path = "crates/discovery" }
+linkdesk-file-engine = { path = "crates/file-engine" }
+linkdesk-kvm-engine = { path = "crates/kvm-engine" }
+linkdesk-display-engine = { path = "crates/display-engine" }
+linkdesk-audio-engine = { path = "crates/audio-engine" }

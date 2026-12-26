@@ -1,0 +1,23 @@
+# Rust / Cargo
+/target
+**/target
+
+# Node / Vite / Tauri
+node_modules/
+apps/desktop/dist/
+apps/desktop/src-tauri/target/
+*.local
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime / Local certs, build artifacts & state
+*.key
+*.pem
+*.crt
+linkdesk-state/
+dist-share/
+apps/desktop/src-tauri/bin/
