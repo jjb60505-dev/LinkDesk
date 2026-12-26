@@ -35,12 +35,8 @@ pub(super) struct ScreenControlActionReq {
 
 pub(super) async fn get_screen_control_state(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Query(query): Query<ScreenControlQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let local = state.local_screen_control_state().await;
     let (remote, remote_error) = if let Some(pid) = query.peer_id {
         match tokio::time::timeout(
@@ -66,12 +62,8 @@ pub(super) async fn get_screen_control_state(
 
 pub(super) async fn post_screen_control_apply(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<ScreenControlApplyReq>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     if req.host == "local" {
         match state.apply_local_screen_control(req.patch).await {
             Ok(st) => Json(st).into_response(),
@@ -90,12 +82,8 @@ pub(super) async fn post_screen_control_apply(
 
 pub(super) async fn post_screen_control_sync(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<ScreenControlSyncReq>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let local = state.local_screen_control_state().await;
     let patch = ScreenControlPatch {
         brightness: Some(local.brightness),
@@ -113,12 +101,8 @@ pub(super) async fn post_screen_control_sync(
 
 pub(super) async fn post_screen_control_action(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<ScreenControlActionReq>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     if req.host == "local" {
         let mgr = state.screen_ctrl.clone();
         let act = req.action;
@@ -151,11 +135,7 @@ pub(super) async fn post_screen_control_action(
 
 pub(super) async fn post_screen_control_toggle_eye_care_both(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let cur = state.local_screen_control_state().await;
     let next_enabled = !cur.eye_care_enabled;
     let strength = if cur.eye_care_strength == 0 {

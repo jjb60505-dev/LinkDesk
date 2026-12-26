@@ -30,12 +30,8 @@ pub(super) struct NetShareActionResponse {
 
 pub(super) async fn get_netshare_status(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Query(q): Query<NetShareStatusQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     if q.refresh || state.peer_netshare_offers.read().await.is_empty() {
         client::sync_peer_network_share_offers(&state).await;
     }
@@ -45,12 +41,8 @@ pub(super) async fn get_netshare_status(
 
 pub(super) async fn post_netshare_enable(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<NetShareEnableRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let current = state.probe_netshare(true).await;
     let public = req
         .public_adapter
@@ -104,11 +96,7 @@ pub(super) async fn post_netshare_enable(
 
 pub(super) async fn post_netshare_disable(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let state_dir = state.state_dir.clone();
     let res = tokio::task::spawn_blocking(move || netshare::disable_ics(&state_dir)).await;
     match res {
@@ -124,12 +112,8 @@ pub(super) async fn post_netshare_disable(
 
 pub(super) async fn post_netshare_reactivate(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<NetShareEnableRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let current = state.probe_netshare(true).await;
     let public = req
         .public_adapter
@@ -183,12 +167,8 @@ pub(super) async fn post_netshare_reactivate(
 
 pub(super) async fn post_netshare_join(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<NetShareJoinRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let current = state.probe_netshare(true).await;
     let gateway_ip = req
         .gateway_ip
@@ -264,11 +244,7 @@ pub(super) async fn post_netshare_join(
 
 pub(super) async fn post_netshare_restore(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let backup = state.config.read().await.netshare.client_backup.clone();
     let Some(backup) = backup else {
         return bad_request("当前没有可还原的网卡备份快照");
@@ -291,21 +267,14 @@ pub(super) async fn post_netshare_restore(
     }
 }
 
-pub(super) async fn get_qos_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_qos_status(State(state): State<Arc<AppState>>) -> Response {
     Json(state.qos_status().await).into_response()
 }
 
 pub(super) async fn post_qos_config(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(mut req): Json<QosConfig>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     req.realtime_limit_mbps = req.realtime_limit_mbps.clamp(5, 200);
     req.manual_limit_mbps = req.manual_limit_mbps.min(200);
     state.config.write().await.qos = req;

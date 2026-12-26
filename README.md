@@ -17,7 +17,7 @@
 
 ## 快速开始
 
-1. **下载安装**：前往 [Releases 最新版本](https://github.com/jjb60505-dev/LinkDesk/releases/latest) 下载 `LinkDesk_0.1.0_x64-setup.exe`（当前用户安装，无需管理员权限）或便携版 `LinkDesk-win64.zip`，并在两台 Windows 电脑上同时启动。
+1. **下载安装**：前往 [Releases 最新版本](https://github.com/jjb60505-dev/LinkDesk/releases/latest) 下载 `LinkDesk_0.1.1_x64-setup.exe`（当前用户安装，无需管理员权限）或便携版 `LinkDesk-win64.zip`，并在两台 Windows 电脑上同时启动。
 2. **配对直连**：用千兆网线直连两台电脑（或处于同一局域网），打开「设备」页完成一次 **6 位对称配对码** 确认。
 3. **即刻协同**：在「工作台」同步亮度/护眼/音量，或按需开启键鼠跨屏、扩展副屏、音频矩阵、文件互传、ICS 网络共享与 AI MCP 服务。
 

@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "linkdesk-audio-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "linkdesk-daemon"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -672,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "linkdesk-discovery"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "if-addrs",
@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "linkdesk-display-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "image",
@@ -701,7 +701,7 @@ dependencies = [
 
 [[package]]
 name = "linkdesk-file-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "linkdesk-proto",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "linkdesk-kvm-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arboard",
  "base64",
@@ -732,7 +732,7 @@ dependencies = [
 
 [[package]]
 name = "linkdesk-proto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "hex",

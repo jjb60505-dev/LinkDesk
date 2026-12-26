@@ -50,12 +50,8 @@ pub(super) struct UpdateAudioTargetReq {
 
 pub(super) async fn get_audio_state(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Query(query): Query<AudioStateQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let (hostname, config) = {
         let cfg = state.config.read().await;
         (cfg.display_name.clone(), cfg.audio.clone())
@@ -98,12 +94,8 @@ pub(super) async fn get_audio_state(
 
 pub(super) async fn post_audio_config(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(cfg): Json<AudioConfig>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let prev_saved = state.config.read().await.audio.saved_routes.clone();
     let mut next_cfg = cfg;
     if next_cfg.saved_routes.is_empty() && !prev_saved.is_empty() {
@@ -131,12 +123,8 @@ pub(super) async fn post_audio_config(
 
 pub(super) async fn post_audio_endpoint_state(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<SetAudioEndpointReq>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     if req.host == "local" {
         let dev = req.device_id;
         let vol = req.volume;
@@ -167,12 +155,8 @@ pub(super) async fn post_audio_endpoint_state(
 
 pub(super) async fn post_audio_session_state(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<SetAudioSessionReq>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     if req.host == "local" {
         let pid = req.pid;
         let vol = req.volume;
@@ -203,12 +187,8 @@ pub(super) async fn post_audio_session_state(
 
 pub(super) async fn post_audio_route(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(spec): Json<AudioRouteSpec>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state.audio_hub.start_route(&state, spec).await {
         Ok(status) => {
             state.persist_audio_routes().await;
@@ -220,12 +200,8 @@ pub(super) async fn post_audio_route(
 
 pub(super) async fn delete_audio_route(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(route_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let stopped = state.audio_hub.stop_route(route_id).await;
     state.persist_audio_routes().await;
     Json(serde_json::json!({ "ok": true, "stopped": stopped })).into_response()
@@ -233,13 +209,9 @@ pub(super) async fn delete_audio_route(
 
 pub(super) async fn post_audio_route_target(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(route_id): Path<Uuid>,
     Json(target): Json<AudioRouteTargetSpec>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state.audio_hub.add_target(&state, route_id, target).await {
         Ok(status) => {
             state.persist_audio_routes().await;
@@ -251,13 +223,9 @@ pub(super) async fn post_audio_route_target(
 
 pub(super) async fn patch_audio_route_target(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path((route_id, target_id)): Path<(Uuid, Uuid)>,
     Json(req): Json<UpdateAudioTargetReq>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state
         .audio_hub
         .update_target(route_id, target_id, req.gain, req.muted, req.delay_ms)
@@ -273,12 +241,8 @@ pub(super) async fn patch_audio_route_target(
 
 pub(super) async fn delete_audio_route_target(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path((route_id, target_id)): Path<(Uuid, Uuid)>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state.audio_hub.remove_target(route_id, target_id).await {
         Ok(route_closed) => {
             state.persist_audio_routes().await;
@@ -290,23 +254,15 @@ pub(super) async fn delete_audio_route_target(
 
 pub(super) async fn delete_audio_inbound(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(stream_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let stopped = state.audio_hub.stop_inbound(stream_id).await;
     Json(serde_json::json!({ "ok": true, "stopped": stopped })).into_response()
 }
 
 pub(super) async fn post_audio_stop_all(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let (routes_stopped, inbound_stopped) = state.audio_hub.stop_all().await;
     state.persist_audio_routes().await;
     Json(serde_json::json!({
@@ -317,13 +273,7 @@ pub(super) async fn post_audio_stop_all(
     .into_response()
 }
 
-pub(super) async fn post_audio_open_system_mixer(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn post_audio_open_system_mixer() -> Response {
     #[cfg(windows)]
     {
         let _ = std::process::Command::new("cmd")

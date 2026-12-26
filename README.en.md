@@ -26,7 +26,7 @@ LinkDesk is a local-first, open-source (GPL-3.0) Windows dual-PC direct-link wor
 
 ## Quick Start
 
-1. **Download & install** `LinkDesk_0.1.0_x64-setup.exe` (current-user installer, no admin required) or portable `LinkDesk-win64.zip` from the [latest Release](https://github.com/jjb60505-dev/LinkDesk/releases/latest) on both Windows PCs.
+1. **Download & install** `LinkDesk_0.1.1_x64-setup.exe` (current-user installer, no admin required) or portable `LinkDesk-win64.zip` from the [latest Release](https://github.com/jjb60505-dev/LinkDesk/releases/latest) on both Windows PCs.
 2. **Pair** the two PCs over a direct Ethernet cable (or same LAN) using the **6-digit pairing code** under *Devices*.
 3. **Collaborate** from the *Workspace* hub, or toggle KVM, Extended Display, Audio Matrix, File Workbench, ICS Network Sharing, and MCP Compute on demand.
 

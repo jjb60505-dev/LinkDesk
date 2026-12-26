@@ -4,11 +4,7 @@ use super::*;
 
 pub(super) async fn post_display_keyframe(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     if let Some(tx) = state.display_input_tx.read().await.as_ref() {
         let _ = tx.send(DisplayInputEvent::RequestKeyframe);
     }
@@ -54,11 +50,6 @@ pub(super) struct SetResolutionRequest {
     refresh_hz: Option<u32>,
 }
 
-#[derive(Debug, Deserialize)]
-pub(super) struct WsAuthQuery {
-    token: Option<String>,
-}
-
 pub(super) async fn cached_virtual_driver(state: &AppState, force_refresh: bool) -> VirtualDriverStatus {
     if !force_refresh {
         let guard = state.cached_vdd_status.read().await;
@@ -75,10 +66,7 @@ pub(super) async fn cached_virtual_driver(state: &AppState, force_refresh: bool)
     fresh
 }
 
-pub(super) async fn get_display_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_display_status(State(state): State<Arc<AppState>>) -> Response {
     let config = state.config.read().await.display.clone();
     let status = state.display_status.read().await.clone();
     let monitors = list_displays();
@@ -94,12 +82,8 @@ pub(super) async fn get_display_status(State(state): State<Arc<AppState>>, heade
 
 pub(super) async fn update_display_config(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(next): Json<DisplayConfig>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     state.config.write().await.display = next.clone();
     let _ = state.persist_config().await;
     let status = state.display_status.read().await.clone();
@@ -116,12 +100,8 @@ pub(super) async fn update_display_config(
 
 pub(super) async fn post_toggle_virtual_driver(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<ToggleDriverRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let res = tokio::task::spawn_blocking(move || toggle_virtual_driver(req.enable)).await;
     match res {
         Ok(Ok(vdd)) => {
@@ -140,13 +120,8 @@ pub(super) async fn post_toggle_virtual_driver(
 }
 
 pub(super) async fn post_extend_display(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<ExtendDisplayRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<DisplayInfo>> {
         let _ = apply_extend_topology();
         if let (Some(mon_id), Some(side)) = (req.monitor_id.as_deref(), req.side) {
@@ -164,12 +139,8 @@ pub(super) async fn post_extend_display(
 
 pub(super) async fn post_start_display(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<StartDisplayRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::start_display_host(state.clone(), req.peer_id, req.monitor_id, req.fps).await {
         Ok(()) => {
             let status = state.display_status.read().await.clone();
@@ -179,23 +150,15 @@ pub(super) async fn post_start_display(
     }
 }
 
-pub(super) async fn post_stop_display(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn post_stop_display(State(state): State<Arc<AppState>>) -> Response {
     client::stop_display_session(&state).await;
     let status = state.display_status.read().await.clone();
     Json(serde_json::json!({ "ok": true, "status": status })).into_response()
 }
 
 pub(super) async fn get_display_modes(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Query(query): Query<DisplayModesQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let mon_id = query.monitor_id;
     let modes = tokio::task::spawn_blocking(move || list_display_modes(&mon_id))
         .await
@@ -204,13 +167,8 @@ pub(super) async fn get_display_modes(
 }
 
 pub(super) async fn post_set_display_resolution(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<SetResolutionRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<DisplayInfo>> {
         set_monitor_resolution(&req.monitor_id, req.width, req.height, req.refresh_hz)?;
         std::thread::sleep(std::time::Duration::from_millis(200));
@@ -228,13 +186,8 @@ pub(super) async fn post_set_display_resolution(
 
 pub(super) async fn display_ws(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    Query(query): Query<WsAuthQuery>,
     ws: WebSocketUpgrade,
 ) -> Response {
-    if !check_auth_or_query(&headers, query.token.as_deref(), &state.ipc_token) {
-        return unauthorized();
-    }
     ws.on_upgrade(move |socket| handle_display_ws(socket, state))
 }
 

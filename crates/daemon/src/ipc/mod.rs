@@ -1,13 +1,15 @@
 //! Local authenticated loopback IPC API for the Tauri 2 desktop app.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Result;
 use axum::body::Body;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderName, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::Router;
@@ -188,23 +190,59 @@ pub(super) struct UploadStreamQuery {
 pub(super) struct PreviewQuery {
     share_id: Uuid,
     rel_path: String,
-    token: Option<String>,
 }
 
-pub(super) fn check_auth(headers: &HeaderMap, expected_token: &str) -> bool {
+fn ct_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn check_auth(headers: &HeaderMap, expected_token: &str) -> bool {
     let Some(raw) = headers.get("authorization").and_then(|v| v.to_str().ok()) else {
         return false;
     };
     raw.strip_prefix("Bearer ")
-        .map(|tok| tok == expected_token)
+        .map(|tok| ct_eq(tok, expected_token))
         .unwrap_or(false)
 }
 
-pub(super) fn check_auth_or_query(headers: &HeaderMap, query_token: Option<&str>, expected: &str) -> bool {
+fn check_auth_or_query(headers: &HeaderMap, query_token: Option<&str>, expected: &str) -> bool {
     if check_auth(headers, expected) {
         return true;
     }
-    query_token.map(|t| t == expected).unwrap_or(false)
+    query_token.map(|t| ct_eq(t, expected)).unwrap_or(false)
+}
+
+async fn require_ipc_auth(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if !check_auth(req.headers(), &state.ipc_token) {
+        return unauthorized();
+    }
+    next.run(req).await
+}
+
+async fn require_ipc_auth_or_query(
+    State(state): State<Arc<AppState>>,
+    query: Query<HashMap<String, String>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let query_tok = query.get("token").map(String::as_str);
+    if !check_auth_or_query(req.headers(), query_tok, &state.ipc_token) {
+        return unauthorized();
+    }
+    next.run(req).await
 }
 
 pub(super) fn unauthorized() -> Response {
@@ -283,10 +321,7 @@ pub(super) async fn build_status_response(state: &AppState) -> StatusResponse {
     }
 }
 
-pub(super) async fn get_snapshot(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_snapshot(State(state): State<Arc<AppState>>) -> Response {
     let status = build_status_response(&state).await;
 
     let mut peers: Vec<DiscoveredPeer> = state
@@ -443,8 +478,22 @@ pub async fn run_ipc_server(
             HeaderName::from_static("x-requested-with"),
         ]);
 
-    let app = Router::new()
-        .route("/api/health", get(health))
+    let public_routes = Router::new().route("/api/health", get(health));
+
+    // `/mcp` authenticates independently using `mcp_token`.
+    let mcp_routes = Router::new().route("/mcp", post(mcp::handle_mcp_http));
+
+    // Browser <img>/<video>/<iframe> and WebSocket endpoints cannot set Authorization headers.
+    let query_auth_routes = Router::new()
+        .route("/api/preview/local", get(preview_local))
+        .route("/api/preview/remote/{peer_id}", get(preview_remote))
+        .route("/api/display/ws", get(display_ws))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_ipc_auth_or_query,
+        ));
+
+    let protected_routes = Router::new()
         .route("/api/snapshot", get(get_snapshot))
         .route("/api/status", get(get_status))
         .route("/api/device/name", patch(patch_device_name))
@@ -590,13 +639,10 @@ pub async fn run_ipc_server(
         .route("/api/mcp/skill", get(get_mcp_skill))
         .route("/api/mcp/skill/install", post(post_install_mcp_skill))
         .route("/api/mcp/rotate-token", post(post_rotate_mcp_token))
-        .route("/mcp", post(mcp::handle_mcp_http))
         .route(
             "/api/transfers/upload-stream",
             post(upload_stream).layer(DefaultBodyLimit::disable()),
         )
-        .route("/api/preview/local", get(preview_local))
-        .route("/api/preview/remote/{peer_id}", get(preview_remote))
         .route("/api/kvm/status", get(get_kvm_status))
         .route("/api/kvm/conflicts", get(get_kvm_conflicts))
         .route("/api/kvm/config", post(update_kvm_config))
@@ -628,11 +674,61 @@ pub async fn run_ipc_server(
         .route("/api/display/extend", post(post_extend_display))
         .route("/api/display/start", post(post_start_display))
         .route("/api/display/stop", post(post_stop_display))
-        .route("/api/display/ws", get(display_ws))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_ipc_auth,
+        ));
+
+    let app = Router::new()
+        .merge(public_routes)
+        .merge(mcp_routes)
+        .merge(query_auth_routes)
+        .merge(protected_routes)
         .layer(cors)
         .with_state(state);
 
     info!(%bind_addr, "local IPC server listening");
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn ct_eq_matches_only_identical_tokens() {
+        assert!(ct_eq("abc123", "abc123"));
+        assert!(!ct_eq("abc123", "abc124"));
+        assert!(!ct_eq("abc123", "abc12"));
+        assert!(!ct_eq("abc123", ""));
+    }
+
+    #[test]
+    fn check_auth_accepts_only_exact_bearer_token() {
+        let mut h = HeaderMap::new();
+        assert!(!check_auth(&h, "secret"));
+
+        h.insert(header::AUTHORIZATION, HeaderValue::from_static("Basic secret"));
+        assert!(!check_auth(&h, "secret"));
+
+        h.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer wrong"));
+        assert!(!check_auth(&h, "secret"));
+
+        h.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer secret"));
+        assert!(check_auth(&h, "secret"));
+    }
+
+    #[test]
+    fn check_auth_or_query_accepts_header_or_query_token() {
+        let empty = HeaderMap::new();
+        assert!(!check_auth_or_query(&empty, None, "secret"));
+        assert!(!check_auth_or_query(&empty, Some("wrong"), "secret"));
+        assert!(check_auth_or_query(&empty, Some("secret"), "secret"));
+
+        let mut h = HeaderMap::new();
+        h.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer secret"));
+        assert!(check_auth_or_query(&h, Some("wrong"), "secret"));
+    }
 }

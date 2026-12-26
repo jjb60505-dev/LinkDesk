@@ -31,11 +31,7 @@ pub(super) struct McpInfoResponse {
 
 pub(super) async fn get_local_compute_stats(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let (hostname, cfg) = {
         let c = state.config.read().await;
         (c.display_name.clone(), c.agent_compute.clone())
@@ -53,33 +49,22 @@ pub(super) async fn get_local_compute_stats(
 
 pub(super) async fn get_remote_compute_stats(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(peer_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::remote_hardware_stats(&state, peer_id).await {
         Ok(stats) => Json(stats).into_response(),
         Err(err) => bad_request(err.to_string()),
     }
 }
 
-pub(super) async fn get_agent_config(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_agent_config(State(state): State<Arc<AppState>>) -> Response {
     Json(state.config.read().await.agent_compute.clone()).into_response()
 }
 
 pub(super) async fn post_agent_config(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(mut req): Json<AgentComputeConfig>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     req.max_concurrent_tasks = req.max_concurrent_tasks.clamp(1, 10);
     req.default_timeout_secs = req.default_timeout_secs.clamp(10, 3600);
     req.approval_timeout_secs = req.approval_timeout_secs.clamp(5, 300);
@@ -100,22 +85,15 @@ pub(super) async fn post_agent_config(
     Json(req).into_response()
 }
 
-pub(super) async fn get_agent_tasks(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_agent_tasks(State(state): State<Arc<AppState>>) -> Response {
     Json(state.remote_tasks.list_summaries().await).into_response()
 }
 
 pub(super) async fn get_agent_task_logs(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(task_id): Path<Uuid>,
     Query(q): Query<TaskLogsQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state.remote_tasks.get_logs(task_id, q.tail_bytes).await {
         Some(logs) => Json(logs).into_response(),
         None => bad_request(format!("未找到任务 {task_id}")),
@@ -124,12 +102,8 @@ pub(super) async fn get_agent_task_logs(
 
 pub(super) async fn post_kill_agent_task(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(task_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state.remote_tasks.kill_task(task_id).await {
         Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
         Err(err) => bad_request(err.to_string()),
@@ -138,11 +112,7 @@ pub(super) async fn post_kill_agent_task(
 
 pub(super) async fn post_agent_emergency_stop(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let killed = state.remote_tasks.kill_all_running().await;
     let stopped_services = state.managed_services.stop_all_running().await;
     let denied_approvals = state.approvals.deny_all().await;
@@ -181,23 +151,15 @@ pub(super) struct GrantLeaseRequest {
 
 pub(super) async fn get_agent_approvals(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     Json(state.approvals.list_pending().await).into_response()
 }
 
 pub(super) async fn post_respond_agent_approval(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(approval_id): Path<Uuid>,
     Json(decision): Json<compute::ApprovalDecision>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state.approvals.respond(approval_id, decision).await {
         Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
         Err(err) => bad_request(err.to_string()),
@@ -206,12 +168,8 @@ pub(super) async fn post_respond_agent_approval(
 
 pub(super) async fn post_agent_lease(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<GrantLeaseRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let updated = {
         let mut cfg = state.config.write().await;
         if req.minutes == 0 {
@@ -277,11 +235,7 @@ pub(super) struct RemoteStartServiceRequest {
 
 pub(super) async fn get_local_managed_services(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let configs = state.config.read().await.agent_compute.services.clone();
     let views = state.managed_services.list_views(&configs).await;
     let items: Vec<LocalManagedServiceItem> = configs
@@ -292,13 +246,7 @@ pub(super) async fn get_local_managed_services(
     Json(items).into_response()
 }
 
-pub(super) async fn detect_local_managed_services(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn detect_local_managed_services() -> Response {
     match tokio::task::spawn_blocking(compute::detect_local_service_presets).await {
         Ok(presets) => Json(presets).into_response(),
         Err(err) => bad_request(err.to_string()),
@@ -307,12 +255,8 @@ pub(super) async fn detect_local_managed_services(
 
 pub(super) async fn upsert_local_managed_service(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<UpsertManagedServiceRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let name = req.name.trim().to_string();
     let command = req.command.trim().to_string();
     if name.is_empty() || command.is_empty() {
@@ -377,12 +321,8 @@ pub(super) async fn upsert_local_managed_service(
 
 pub(super) async fn delete_local_managed_service(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(service_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     state.managed_services.remove_runtime(service_id).await;
     {
         let mut cfg = state.config.write().await;
@@ -398,12 +338,8 @@ pub(super) async fn delete_local_managed_service(
 
 pub(super) async fn start_local_managed_service(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(service_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let all_services = state.config.read().await.agent_compute.services.clone();
     let Some(svc_cfg) = all_services
         .iter()
@@ -445,12 +381,8 @@ pub(super) async fn start_local_managed_service(
 
 pub(super) async fn stop_local_managed_service(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(service_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let Some(svc_cfg) = state
         .config
         .read()
@@ -471,13 +403,9 @@ pub(super) async fn stop_local_managed_service(
 
 pub(super) async fn get_local_managed_service_logs(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(service_id): Path<Uuid>,
     Query(q): Query<TaskLogsQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let Some(svc_cfg) = state
         .config
         .read()
@@ -499,12 +427,8 @@ pub(super) async fn get_local_managed_service_logs(
 
 pub(super) async fn get_remote_managed_services(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(peer_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::remote_list_managed_services(&state, peer_id).await {
         Ok(list) => Json(list).into_response(),
         Err(err) => bad_request(err.to_string()),
@@ -513,13 +437,9 @@ pub(super) async fn get_remote_managed_services(
 
 pub(super) async fn start_remote_managed_service(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path((peer_id, service_id)): Path<(Uuid, Uuid)>,
     body: Option<Json<RemoteStartServiceRequest>>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let opts = body.map(|b| b.0).unwrap_or_default();
     let service = match client::remote_start_managed_service(&state, peer_id, service_id).await {
         Ok(s) => s,
@@ -559,12 +479,8 @@ pub(super) async fn start_remote_managed_service(
 
 pub(super) async fn stop_remote_managed_service(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path((peer_id, service_id)): Path<(Uuid, Uuid)>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::remote_stop_managed_service(&state, peer_id, service_id).await {
         Ok(service) => Json(service).into_response(),
         Err(err) => bad_request(err.to_string()),
@@ -573,13 +489,9 @@ pub(super) async fn stop_remote_managed_service(
 
 pub(super) async fn get_remote_managed_service_logs(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path((peer_id, service_id)): Path<(Uuid, Uuid)>,
     Query(q): Query<TaskLogsQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::remote_get_managed_service_logs(&state, peer_id, service_id, q.tail_bytes as u32)
         .await
     {
@@ -609,22 +521,15 @@ pub(super) fn default_true_ipc() -> bool {
     true
 }
 
-pub(super) async fn get_sync_watches(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_sync_watches(State(state): State<Arc<AppState>>) -> Response {
     let list: Vec<WatchRuleStatus> = state.watch_sync.list().await;
     Json(list).into_response()
 }
 
 pub(super) async fn post_start_sync_watch(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<StartWatchRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state
         .watch_sync
         .start_watch(
@@ -647,34 +552,23 @@ pub(super) async fn post_start_sync_watch(
 
 pub(super) async fn delete_sync_watch(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(watch_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state.watch_sync.stop_watch(watch_id).await {
         Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
         Err(err) => bad_request(err.to_string()),
     }
 }
 
-pub(super) async fn get_tunnels(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_tunnels(State(state): State<Arc<AppState>>) -> Response {
     let list: Vec<ActiveTunnelInfo> = state.tunnels.list().await;
     Json(list).into_response()
 }
 
 pub(super) async fn post_open_tunnel(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<OpenTunnelRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state
         .tunnels
         .open_tunnel(
@@ -693,12 +587,8 @@ pub(super) async fn post_open_tunnel(
 
 pub(super) async fn delete_tunnel(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(tunnel_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match state.tunnels.close_tunnel(tunnel_id).await {
         Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
         Err(err) => bad_request(err.to_string()),
@@ -739,10 +629,7 @@ pub(super) fn build_mcp_info(ipc_port: u16, mcp_token: String) -> McpInfoRespons
     }
 }
 
-pub(super) async fn get_mcp_info(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_mcp_info(State(state): State<Arc<AppState>>) -> Response {
     let token = state.config.read().await.mcp_token.clone();
     Json(build_mcp_info(state.ipc_port, token)).into_response()
 }
@@ -756,10 +643,7 @@ pub(super) fn default_compute_skill_path() -> PathBuf {
         .join("SKILL.md")
 }
 
-pub(super) async fn get_mcp_skill(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_mcp_skill() -> Response {
     let path = default_compute_skill_path();
     let installed = path.is_file();
     let markdown = mcp::render_compute_skill_markdown();
@@ -772,13 +656,7 @@ pub(super) async fn get_mcp_skill(State(state): State<Arc<AppState>>, headers: H
     .into_response()
 }
 
-pub(super) async fn post_install_mcp_skill(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn post_install_mcp_skill() -> Response {
     let path = default_compute_skill_path();
     if let Some(parent) = path.parent() {
         if let Err(err) = std::fs::create_dir_all(parent) {
@@ -801,11 +679,7 @@ pub(super) async fn post_install_mcp_skill(
 
 pub(super) async fn post_rotate_mcp_token(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let new_token = generate_mcp_token();
     state.config.write().await.mcp_token = new_token.clone();
     if let Err(err) = state.persist_config().await {

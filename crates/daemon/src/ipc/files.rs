@@ -44,12 +44,8 @@ pub(super) struct LocalShareDetail {
 
 pub(super) async fn post_local_mkdir(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<LocalMkdirRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     // Local user creating a folder inside their own whitelisted share (no remote manage restriction needed).
     let target = match state
         .shares
@@ -68,12 +64,8 @@ pub(super) async fn post_local_mkdir(
 
 pub(super) async fn post_local_rename(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<LocalRenameRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let reg = state.shares.read().await;
     let from_abs = match reg.resolve_existing(req.share_id, &req.from_rel_path) {
         Ok((p, _)) => p,
@@ -92,12 +84,8 @@ pub(super) async fn post_local_rename(
 
 pub(super) async fn post_local_delete(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<LocalDeleteRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     if req.rel_path.trim().is_empty() {
         return bad_request("禁止删除共享根目录");
     }
@@ -125,11 +113,7 @@ pub(super) async fn post_local_delete(
 
 pub(super) async fn get_local_shares_detail(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let items: Vec<LocalShareDetail> = state
         .shares
         .read()
@@ -148,12 +132,8 @@ pub(super) async fn get_local_shares_detail(
 
 pub(super) async fn search_local_files(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Query(query): Query<SearchFilesQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let reg = state.shares.read().await.clone();
     let res = tokio::task::spawn_blocking(move || {
         reg.search_files(query.share_id, &query.q, query.max_results as usize)
@@ -168,13 +148,9 @@ pub(super) async fn search_local_files(
 
 pub(super) async fn search_remote_files(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(peer_id): Path<Uuid>,
     Query(query): Query<SearchFilesQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::remote_search_files(
         &state,
         peer_id,
@@ -216,22 +192,15 @@ pub(super) struct SyncExecuteRequest {
     direction: SyncDirection,
 }
 
-pub(super) async fn get_shares(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_shares(State(state): State<Arc<AppState>>) -> Response {
     let shares: Vec<ShareSummary> = state.shares.read().await.list_summaries();
     Json(shares).into_response()
 }
 
 pub(super) async fn add_share(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<AddShareRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let cfg = ShareConfig {
         share_id: Uuid::new_v4(),
         label: req.label,
@@ -250,13 +219,9 @@ pub(super) async fn add_share(
 
 pub(super) async fn update_share_permissions(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(share_id): Path<Uuid>,
     Json(perms): Json<SharePermissions>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let updated = state
         .shares
         .write()
@@ -277,12 +242,8 @@ pub(super) async fn update_share_permissions(
 
 pub(super) async fn remove_share(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(share_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let removed = state.shares.write().await.remove_share(share_id);
     if removed.is_some() {
         let _ = state.persist_config().await;
@@ -298,12 +259,8 @@ pub(super) async fn remove_share(
 
 pub(super) async fn list_local_files(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Query(query): Query<ListFilesQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let res: Result<Vec<FileEntry>, _> = state
         .shares
         .read()
@@ -318,12 +275,8 @@ pub(super) async fn list_local_files(
 
 pub(super) async fn remote_list_shares(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(peer_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::remote_list_shares(&state, peer_id).await {
         Ok(shares) => Json(shares).into_response(),
         Err(err) => (
@@ -336,13 +289,9 @@ pub(super) async fn remote_list_shares(
 
 pub(super) async fn remote_list_files(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(peer_id): Path<Uuid>,
     Query(query): Query<ListFilesQuery>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::remote_list_dir(&state, peer_id, query.share_id, query.rel_path).await {
         Ok(entries) => Json(entries).into_response(),
         Err(err) => (
@@ -355,13 +304,9 @@ pub(super) async fn remote_list_files(
 
 pub(super) async fn remote_mkdir(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(peer_id): Path<Uuid>,
     Json(req): Json<RemoteMkdirRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let msg = ControlMessage::CreateDir {
         request_id: Uuid::new_v4(),
         share_id: req.share_id,
@@ -375,13 +320,9 @@ pub(super) async fn remote_mkdir(
 
 pub(super) async fn remote_rename(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(peer_id): Path<Uuid>,
     Json(req): Json<RemoteRenameRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let msg = ControlMessage::RenameEntry {
         request_id: Uuid::new_v4(),
         share_id: req.share_id,
@@ -396,13 +337,9 @@ pub(super) async fn remote_rename(
 
 pub(super) async fn remote_delete(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(peer_id): Path<Uuid>,
     Json(req): Json<RemoteDeleteRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let msg = ControlMessage::DeleteEntry {
         request_id: Uuid::new_v4(),
         share_id: req.share_id,
@@ -512,10 +449,7 @@ pub(super) fn dir_size_bytes(path: &std::path::Path) -> u64 {
     total
 }
 
-pub(super) async fn get_transfers(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_transfers(State(state): State<Arc<AppState>>) -> Response {
     let mut items: Vec<TransferRecord> = state.transfers.read().await.values().cloned().collect();
     items.sort_by_key(|a| std::cmp::Reverse(a.started_at));
     Json(items).into_response()
@@ -523,23 +457,15 @@ pub(super) async fn get_transfers(State(state): State<Arc<AppState>>, headers: H
 
 pub(super) async fn post_cancel_transfer(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(transfer_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let cancelled = client::cancel_transfer(&state, transfer_id).await;
     Json(serde_json::json!({ "ok": cancelled })).into_response()
 }
 
 pub(super) async fn clear_finished_transfers(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     state
         .transfers
         .write()
@@ -550,12 +476,8 @@ pub(super) async fn clear_finished_transfers(
 
 pub(super) async fn start_download_folder(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<DownloadFolderRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::spawn_download_folder(
         state.clone(),
         req.peer_id,
@@ -573,12 +495,8 @@ pub(super) async fn start_download_folder(
 
 pub(super) async fn start_upload_folder(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<UploadFolderRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::spawn_upload_folder(
         state.clone(),
         req.peer_id,
@@ -596,12 +514,8 @@ pub(super) async fn start_upload_folder(
 
 pub(super) async fn post_open_local_file(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<OpenLocalFileRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let resolved = state
         .shares
         .read()
@@ -619,12 +533,8 @@ pub(super) async fn post_open_local_file(
 
 pub(super) async fn post_open_remote_file(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<OpenRemoteFileRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::download_remote_to_open_cache(
         &state,
         req.peer_id,
@@ -645,10 +555,7 @@ pub(super) async fn post_open_remote_file(
     }
 }
 
-pub(super) async fn get_diagnostics(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_diagnostics(State(state): State<Arc<AppState>>) -> Response {
     let cfg = state.config.read().await.clone();
     let interfaces = list_local_interfaces(false).unwrap_or_default();
     let has_direct_wired = interfaces
@@ -687,12 +594,8 @@ pub(super) async fn get_diagnostics(State(state): State<Arc<AppState>>, headers:
 
 pub(super) async fn post_speedtest(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<SpeedtestRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::run_peer_speedtest(&state, req.peer_id, req.megabytes).await {
         Ok(res) => Json(res).into_response(),
         Err(err) => (
@@ -703,10 +606,7 @@ pub(super) async fn post_speedtest(
     }
 }
 
-pub(super) async fn clear_open_cache(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn clear_open_cache(State(state): State<Arc<AppState>>) -> Response {
     let cache_dir = state.state_dir.join("open-cache");
     let _ = tokio::fs::remove_dir_all(&cache_dir).await;
     Json(serde_json::json!({ "ok": true })).into_response()
@@ -714,12 +614,8 @@ pub(super) async fn clear_open_cache(State(state): State<Arc<AppState>>, headers
 
 pub(super) async fn start_download(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<DownloadTransferRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let target_rel = req.dest_rel_path.unwrap_or_else(|| {
         std::path::Path::new(&req.rel_path)
             .file_name()
@@ -752,12 +648,8 @@ pub(super) async fn start_download(
 
 pub(super) async fn start_upload(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<UploadTransferRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let local_src = if let (Some(share_id), Some(rel)) = (req.local_share_id, req.local_rel_path) {
         match state.shares.read().await.resolve_for_download(share_id, &rel) {
             Ok((p, _, _)) => p,
@@ -788,13 +680,9 @@ pub(super) async fn start_upload(
 /// spool to a temp file, and upload over TLS 1.3 to the peer.
 pub(super) async fn upload_stream(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Query(query): Query<UploadStreamQuery>,
     body: Body,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let spool_dir = state.state_dir.join("uploads");
     if let Err(err) = tokio::fs::create_dir_all(&spool_dir).await {
         return bad_request(format!("failed to create spool dir: {err}"));
@@ -857,9 +745,6 @@ pub(super) async fn preview_local(
     headers: HeaderMap,
     Query(query): Query<PreviewQuery>,
 ) -> Response {
-    if !check_auth_or_query(&headers, query.token.as_deref(), &state.ipc_token) {
-        return unauthorized();
-    }
     let resolved = state
         .shares
         .read()
@@ -927,9 +812,6 @@ pub(super) async fn preview_remote(
     Path(peer_id): Path<Uuid>,
     Query(query): Query<PreviewQuery>,
 ) -> Response {
-    if !check_auth_or_query(&headers, query.token.as_deref(), &state.ipc_token) {
-        return unauthorized();
-    }
     let range_hdr = headers
         .get(header::RANGE)
         .and_then(|v| v.to_str().ok())
@@ -992,12 +874,8 @@ pub(super) async fn preview_remote(
 
 pub(super) async fn post_sync_diff(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<SyncDiffRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match sync::diff_folders(
         &state,
         req.peer_id,
@@ -1015,12 +893,8 @@ pub(super) async fn post_sync_diff(
 
 pub(super) async fn post_sync_execute(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<SyncExecuteRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match sync::execute_folder_sync(
         state.clone(),
         req.peer_id,

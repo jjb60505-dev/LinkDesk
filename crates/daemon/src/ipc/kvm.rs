@@ -41,10 +41,7 @@ pub(super) async fn cached_kvm_conflicts(state: &AppState, force_refresh: bool) 
     fresh
 }
 
-pub(super) async fn get_kvm_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_kvm_status(State(state): State<Arc<AppState>>) -> Response {
     let config = state.config.read().await.kvm.clone();
     let status = state.kvm_status.read().await.clone();
     let conflicts = cached_kvm_conflicts(&state, false).await;
@@ -56,22 +53,15 @@ pub(super) async fn get_kvm_status(State(state): State<Arc<AppState>>, headers: 
     .into_response()
 }
 
-pub(super) async fn get_kvm_conflicts(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_kvm_conflicts(State(state): State<Arc<AppState>>) -> Response {
     let conflicts = cached_kvm_conflicts(&state, true).await;
     Json(conflicts).into_response()
 }
 
 pub(super) async fn update_kvm_config(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(next): Json<KvmConfig>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     state.config.write().await.kvm = next.clone();
     let _ = state.persist_config().await;
     let status = state.kvm_status.read().await.clone();
@@ -84,10 +74,7 @@ pub(super) async fn update_kvm_config(
     .into_response()
 }
 
-pub(super) async fn get_clipboard_history(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_clipboard_history(State(state): State<Arc<AppState>>) -> Response {
     let items: Vec<ClipboardHistoryItem> =
         state.clipboard_history.read().await.iter().cloned().collect();
     Json(items).into_response()
@@ -95,12 +82,8 @@ pub(super) async fn get_clipboard_history(State(state): State<Arc<AppState>>, he
 
 pub(super) async fn apply_clipboard_history_item(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(item_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let found = state
         .clipboard_history
         .read()
@@ -137,22 +120,15 @@ pub(super) async fn apply_clipboard_history_item(
     }
 }
 
-pub(super) async fn clear_clipboard_history(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn clear_clipboard_history(State(state): State<Arc<AppState>>) -> Response {
     state.clipboard_history.write().await.clear();
     Json(serde_json::json!({ "ok": true })).into_response()
 }
 
 pub(super) async fn start_kvm(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<StartKvmRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::start_kvm_session(state.clone(), req.peer_id).await {
         Ok(()) => {
             let status = state.kvm_status.read().await.clone();
@@ -162,10 +138,7 @@ pub(super) async fn start_kvm(
     }
 }
 
-pub(super) async fn stop_kvm(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn stop_kvm(State(state): State<Arc<AppState>>) -> Response {
     client::stop_kvm_session(&state).await;
     let mut status = state.kvm_status.read().await.clone();
     status.cursor_locked = false;
@@ -174,12 +147,8 @@ pub(super) async fn stop_kvm(State(state): State<Arc<AppState>>, headers: Header
 
 pub(super) async fn post_kvm_lock(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<SetKvmLockRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     linkdesk_kvm_engine::set_cursor_locked(req.locked);
     let mut status = state.kvm_status.read().await.clone();
     status.cursor_locked = linkdesk_kvm_engine::is_cursor_locked();
@@ -188,11 +157,7 @@ pub(super) async fn post_kvm_lock(
 
 pub(super) async fn post_kvm_toggle_lock(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let next = !linkdesk_kvm_engine::is_cursor_locked();
     linkdesk_kvm_engine::set_cursor_locked(next);
     let mut status = state.kvm_status.read().await.clone();
@@ -203,12 +168,8 @@ pub(super) async fn post_kvm_toggle_lock(
 
 pub(super) async fn post_push_clipboard(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<PushClipboardRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     if req.text.trim().is_empty() {
         return bad_request("要发送的文本不能为空");
     }

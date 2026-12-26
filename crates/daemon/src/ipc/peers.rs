@@ -9,12 +9,8 @@ pub(super) struct RenameDeviceRequest {
 
 pub(super) async fn patch_device_name(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<RenameDeviceRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let clean = req.display_name.trim();
     if clean.is_empty() || clean.chars().count() > 48 {
         return bad_request("设备名称长度需在 1 到 48 个字符之间");
@@ -29,17 +25,11 @@ pub(super) async fn patch_device_name(
     Json(serde_json::json!({ "ok": true, "display_name": clean })).into_response()
 }
 
-pub(super) async fn get_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_status(State(state): State<Arc<AppState>>) -> Response {
     Json(build_status_response(&state).await).into_response()
 }
 
-pub(super) async fn get_peers(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_peers(State(state): State<Arc<AppState>>) -> Response {
     let mut peers: Vec<DiscoveredPeer> = state
         .discovered_peers
         .read()
@@ -51,10 +41,7 @@ pub(super) async fn get_peers(State(state): State<Arc<AppState>>, headers: Heade
     Json(peers).into_response()
 }
 
-pub(super) async fn get_trusted_peers(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_trusted_peers(State(state): State<Arc<AppState>>) -> Response {
     let discovered = state.discovered_peers.read().await;
     let cfg = state.config.read().await;
     let mut list: Vec<TrustedPeerView> = cfg
@@ -88,12 +75,8 @@ pub(super) async fn get_trusted_peers(State(state): State<Arc<AppState>>, header
 
 pub(super) async fn remove_trusted_peer(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(device_id): Path<Uuid>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let removed = state.config.write().await.trusted_peers.remove(&device_id);
     if removed.is_some() {
         let _ = state.persist_config().await;
@@ -109,12 +92,8 @@ pub(super) async fn remove_trusted_peer(
 
 pub(super) async fn probe_peer(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<ProbePeerRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let Ok(ip) = req.ip.trim().parse() else {
         return bad_request("invalid IP address");
     };
@@ -132,12 +111,8 @@ pub(super) async fn probe_peer(
 
 pub(super) async fn start_pair(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<StartPairRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     match client::start_pairing(
         state.clone(),
         req.device_id,
@@ -153,10 +128,7 @@ pub(super) async fn start_pair(
     }
 }
 
-pub(super) async fn get_pending_pairings(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_pending_pairings(State(state): State<Arc<AppState>>) -> Response {
     let list: Vec<PendingPairingView> = state
         .pending_pairings
         .read()
@@ -167,22 +139,15 @@ pub(super) async fn get_pending_pairings(State(state): State<Arc<AppState>>, hea
     Json(list).into_response()
 }
 
-pub(super) async fn get_pair_attempts(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
+pub(super) async fn get_pair_attempts(State(state): State<Arc<AppState>>) -> Response {
     let list: Vec<PairAttemptStatus> = state.pair_attempts.read().await.values().cloned().collect();
     Json(list).into_response()
 }
 
 pub(super) async fn respond_pair(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<RespondPairRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let entry = state.pending_pairings.write().await.remove(&req.device_id);
     if let Some(pending) = entry {
         let _ = pending.responder.send(req.accept);
@@ -209,11 +174,7 @@ pub(super) struct PushPeerUpdateRequest {
 
 pub(super) async fn get_system_build_info(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let view = crate::updater::LocalBuildView {
         build: state.build_info.clone(),
         allow_peer_updates: state.config.read().await.allow_peer_updates,
@@ -223,12 +184,8 @@ pub(super) async fn get_system_build_info(
 
 pub(super) async fn post_system_update_policy(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Json(req): Json<UpdatePolicyRequest>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     {
         let mut cfg = state.config.write().await;
         cfg.allow_peer_updates = req.allow_peer_updates;
@@ -249,13 +206,9 @@ pub(super) async fn post_system_update_policy(
 
 pub(super) async fn post_system_push_update(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
     Path(peer_id): Path<Uuid>,
     body: Option<Json<PushPeerUpdateRequest>>,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let dry_run = body.map(|b| b.dry_run).unwrap_or(false);
     match client::push_peer_update(&state, peer_id, dry_run).await {
         Ok(res) => Json(res).into_response(),
@@ -265,11 +218,7 @@ pub(super) async fn post_system_push_update(
 
 pub(super) async fn post_system_shutdown(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
 ) -> Response {
-    if !check_auth(&headers, &state.ipc_token) {
-        return unauthorized();
-    }
     let exit_state = state.clone();
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(120)).await;
